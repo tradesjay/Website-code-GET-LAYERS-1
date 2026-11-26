@@ -9,7 +9,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&family=Inter:wght@400;500&family=Manrope:wght@400;700&family=Galada&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-<script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
 <style>
 :root {
     --bg-color: #0a0a0a;
@@ -184,16 +183,28 @@ body.dirty-theme {
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
 
 .main-product-3d {
-    width: 80vw; height: 80vh; outline: none;
-    --progress-bar-color: transparent; --poster-color: transparent;
-    z-index: 1; position: fixed; top: 50%; left: 50%;
+    width: min(56vw, 860px); aspect-ratio: 1600 / 855; outline: none;
+    z-index: 1; position: fixed; top: 54%; left: 49%;
     transform: translate(-50%, -50%); pointer-events: none;
+    will-change: transform, filter;
+}
+.car-img {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+    filter: drop-shadow(0 30px 40px rgba(0, 20, 16, 0.55));
+    transition: none;
+}
+#car-dirty { opacity: 0; }
+/* soft contact shadow under the car */
+.car-shadow {
+    position: absolute; left: 8%; right: 6%; bottom: -3%; height: 12%;
+    background: radial-gradient(ellipse at center, rgba(0, 12, 10, 0.6) 0%, transparent 70%);
+    filter: blur(14px);
 }
 
 /* Glint that sweeps over the car when the wash finishes */
 .shine-sweep {
-    position: fixed; top: 50%; left: 50%; width: 120px; height: 70vh;
-    margin-top: -35vh; margin-left: -60px; pointer-events: none; z-index: 2; opacity: 0;
+    position: fixed; top: 50%; left: 50%; width: 120px; height: 60vh;
+    margin-top: -30vh; margin-left: -60px; pointer-events: none; z-index: 2; opacity: 0;
     background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
     filter: blur(12px); transform: translateX(-40vw) skewX(-20deg);
 }
@@ -221,12 +232,12 @@ body.dirty-theme {
 }
 .card:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.4); }
 .card.active { border-color: #fbcfe8; }
-.card svg {
-    width: 140px; height: auto; margin-top: -6rem; display: block; pointer-events: none;
+.card img {
+    width: 148px; height: auto; margin-top: -3.2rem; margin-left: 0; display: block; pointer-events: none;
     filter: drop-shadow(0 20px 35px rgba(0, 0, 0, 0.5));
     transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.card:hover svg { transform: translateY(-30px) rotate(-8deg) scale(1.15); }
+.card:hover img { transform: translateY(-30px) rotate(-8deg) scale(1.15); }
 .card-info { display: flex; flex-direction: column; font-size: 0.7rem; width: 100%; }
 .card-info span:first-child { font-weight: 600; }
 .card-info span:last-child { color: var(--muted-color); }
@@ -244,7 +255,7 @@ body.dirty-theme {
 }
 
 @media (max-width: 1200px) {
-    .main-product-3d { width: 100vw; height: 60vh; top: 40%; }
+    .main-product-3d { width: 96vw; top: 42%; }
     .hero-content { padding-top: 8rem; }
     .main-title, .side-title { font-size: 5rem; }
     .hero-right { align-items: center; text-align: center; }
@@ -319,11 +330,11 @@ body.dirty-theme {
         </div>
 
         <div class="hero-center">
-            <model-viewer id="product-model" src="https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/ToyCar/glTF-Binary/ToyCar.glb"
-                alt="3D car" disable-zoom shadow-intensity="0" environment-image="neutral" exposure="1.5"
-                interaction-prompt="none" camera-orbit="-35deg 75deg 0.15m" min-camera-orbit="auto auto 0.05m" max-camera-orbit="auto auto 1m" camera-target="0m 0.008m 0m" field-of-view="30deg"
-                class="main-product-3d">
-            </model-viewer>
+            <div id="product-model" class="main-product-3d">
+                <div class="car-shadow"></div>
+                <img class="car-img" id="car-clean" src="assets/car-clean.webp" alt="Black sports coupe, clean">
+                <img class="car-img" id="car-dirty" src="assets/car-dirty.webp" alt="Black sports coupe, muddy">
+            </div>
         </div>
         <div class="shine-sweep"></div>
 
@@ -340,26 +351,11 @@ body.dirty-theme {
             <div class="product-carousel">
                 <div class="carousel-cards">
                     <div class="card active" data-flavor="clean">
-                        <svg viewBox="0 0 200 90" fill="none" aria-label="Clean car">
-                            <path d="M10 62 L22 44 Q30 36 48 34 L74 20 Q82 15 96 15 L128 15 Q142 15 150 24 L166 36 Q186 38 192 50 L192 62 Z" fill="#e8fffb" stroke="#fff" stroke-width="2"/>
-                            <path d="M80 24 L96 20 L126 20 L142 33 L74 33 Z" fill="#7fd6ff" opacity=".8"/>
-                            <circle cx="52" cy="64" r="15" fill="#0c1f1c"/><circle cx="52" cy="64" r="7" fill="#d9fff8"/>
-                            <circle cx="152" cy="64" r="15" fill="#0c1f1c"/><circle cx="152" cy="64" r="7" fill="#d9fff8"/>
-                            <path d="M30 14 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#fbcfe8"/>
-                            <path d="M168 6 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#fff"/>
-                        </svg>
+                        <img src="assets/car-clean.webp" alt="Clean car">
                         <div class="card-info"><span>Showroom Shine</span><span>$19.99</span></div>
                     </div>
                     <div class="card" data-flavor="dirty">
-                        <svg viewBox="0 0 200 90" fill="none" aria-label="Muddy car">
-                            <path d="M10 62 L22 44 Q30 36 48 34 L74 20 Q82 15 96 15 L128 15 Q142 15 150 24 L166 36 Q186 38 192 50 L192 62 Z" fill="#7a5a36" stroke="#4a3219" stroke-width="2"/>
-                            <path d="M80 24 L96 20 L126 20 L142 33 L74 33 Z" fill="#5b4a37" opacity=".85"/>
-                            <circle cx="52" cy="64" r="15" fill="#2a1c0e"/><circle cx="52" cy="64" r="7" fill="#6b4c2a"/>
-                            <circle cx="152" cy="64" r="15" fill="#2a1c0e"/><circle cx="152" cy="64" r="7" fill="#6b4c2a"/>
-                            <circle cx="40" cy="52" r="5" fill="#3b2814"/><circle cx="110" cy="48" r="7" fill="#3b2814"/>
-                            <circle cx="150" cy="44" r="4" fill="#3b2814"/><circle cx="88" cy="56" r="4" fill="#3b2814"/>
-                            <path d="M20 66 q6 14 0 20 M70 68 q5 10 0 16" stroke="#3b2814" stroke-width="3" stroke-linecap="round"/>
-                        </svg>
+                        <img src="assets/car-dirty.webp" alt="Muddy car">
                         <div class="card-info"><span>Road Grime</span><span>Before</span></div>
                     </div>
                 </div>
@@ -387,6 +383,8 @@ body.dirty-theme {
 
 <script>
 const modelViewer = document.querySelector('#product-model');
+const imgClean = document.getElementById('car-clean');
+const imgDirty = document.getElementById('car-dirty');
 const berriesFG = document.querySelector('.berries-container');
 const berriesBG = document.querySelector('.berries-container-bg');
 const leavesBG = document.querySelector('.leaves-container');
@@ -396,50 +394,10 @@ const chip = document.getElementById('status-chip');
 const shine = document.querySelector('.shine-sweep');
 let isSwitching = false;
 let switchSpin = 0;
-let originalMats = null;
 
-const BASE_THETA = -35;   // 3/4 view of the car
-const BASE_PHI = 75;
-
-// Remember each material's clean look so the wash can restore it
-modelViewer.addEventListener('load', () => {
-    if (!modelViewer.model) return;
-    originalMats = modelViewer.model.materials.map(m => {
-        const p = m.pbrMetallicRoughness;
-        return { name: m.name, tex: p.baseColorTexture.texture, base: p.baseColorFactor.slice(), rough: p.roughnessFactor, metal: p.metallicFactor };
-    });
-    // The sample file ships with a display cloth under the car: make it invisible
-    modelViewer.model.materials.forEach(m => {
-        if (m.name === 'Fabric') {
-            m.setAlphaMode('BLEND');
-            m.pbrMetallicRoughness.setBaseColorFactor([0, 0, 0, 0]);
-        }
-    });
-    window.__dims = modelViewer.getDimensions(); window.__center = modelViewer.getBoundingBoxCenter();
-});
-
-// Swap the car between muddy and showroom-clean
+// Swap the car between muddy and showroom-clean (the photo version of a texture swap)
 function applyCarState(state) {
-    if (!modelViewer.model || !originalMats) return;
-    modelViewer.model.materials.forEach((m, i) => {
-        const o = originalMats[i];
-        const p = m.pbrMetallicRoughness;
-        if (!o || o.name === 'Fabric') return;
-        if (state === 'dirty') {
-            if (o.name === 'Glass') p.setBaseColorFactor([0.25, 0.15, 0.07, 1]);   // gloss layer -> mud film
-            else {
-                p.baseColorTexture.setTexture(null);                              // drop the green paint texture
-                p.setBaseColorFactor([0.2, 0.12, 0.05, o.base[3]]);               // caked-on mud
-            }
-            p.setRoughnessFactor(0.95);
-            p.setMetallicFactor(0);
-        } else {
-            if (o.tex) p.baseColorTexture.setTexture(o.tex);
-            p.setBaseColorFactor(o.base);
-            p.setRoughnessFactor(o.rough);
-            p.setMetallicFactor(o.metal);
-        }
-    });
+    imgDirty.style.opacity = state === 'dirty' ? 1 : 0;
 }
 
 cards.forEach(card => {
@@ -602,7 +560,7 @@ function animate() {
     currentMouse.y += (mouse.y - currentMouse.y) * 0.05;
 
     // Tilt the car toward the cursor + add wash spin
-    modelViewer.cameraOrbit = `${BASE_THETA + (currentMouse.x * 40) + switchSpin}deg ${BASE_PHI + (currentMouse.y * 20)}deg 0.15m`;
+    modelViewer.style.transform = `translate(-50%, -50%) perspective(1600px) rotateY(${(currentMouse.x * 18) + switchSpin}deg) rotateX(${currentMouse.y * -7}deg)`;
 
     berriesFG.style.transform = `translate(${currentMouse.x * 60}px, ${currentMouse.y * 60}px)`;
     berriesBG.style.transform = `translate(${currentMouse.x * -30}px, ${currentMouse.y * -30}px)`;
