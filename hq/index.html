@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HQ</title>
+<meta name="claude:search" content="A personal dashboard for planning a day in one sentence and tracking tasks, earnings, content, goals and notes. It has a focus timer and a 14-day strip over a widescreen red city night wallpaper, with frosted glass panels.">
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
@@ -32,7 +33,10 @@ aside h4 { font-size: 11px; color: rgba(255,255,255,.55); padding: 14px 10px 4px
 .nav i { font-style: normal; width: 16px; text-align: center; opacity: .8; }
 .nav b { margin-left: auto; font-size: 11px; font-weight: 500; opacity: .6; }
 #user { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px; border-top: 1px solid rgba(255,255,255,.12); text-align: left; }
-#user i { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #ff5a5f, #5b4bff); }
+#rename { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px; }
+#rename input { min-width: 0; width: 100%; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 4px 8px; }
+#sync { padding: 0 10px; }
+#rename i, #user i { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, #ff5a5f, #5b4bff); }
 
 main { overflow: auto; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 6px 4px; }
 h1 { font-size: clamp(30px, 4vw, 52px); font-weight: 400; letter-spacing: -.02em; line-height: 1.15; text-shadow: 0 2px 20px rgba(0,0,0,.6); }
@@ -98,7 +102,7 @@ input::placeholder, textarea::placeholder { color: rgba(255,255,255,.5); }
 @media (max-width: 760px) {
     .app { grid-template-columns: minmax(0, 1fr); height: auto; }
     aside { flex-direction: row; align-items: center; overflow-x: auto; }
-    aside h4, .brand, #user { display: none; }
+    aside h4, .brand, #sync { display: none; }
     .nav { width: auto; }
     main { overflow: visible; }
     .cards { grid-template-columns: minmax(0, 1fr); }
@@ -130,6 +134,9 @@ const PAGES = {
     notes:   { label: 'Notes',   icon: '✎', fields: [] },
 };
 
+const blank = name => ({ name, tasks: [], goals: [], clients: [], money: [], content: [], notes: [] });
+const hosted = !!window.claude?.use;
+
 function sample() {
     const t = n => iso(addDays(n));
     const task = (title, day, time = '') => ({ id: uid(), title, date: t(day), time, done: false });
@@ -149,9 +156,53 @@ function sample() {
 const KEY = 'hq-v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
-if (!db || !Array.isArray(db.tasks)) db = sample();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
+if (!db || !Array.isArray(db.tasks)) db = hosted ? blank('Neo') : sample();
 
+let ref = null, ready = false, dirty = false, writing = false, pending = false, lastJson = '', sync = hosted ? 'Connecting…' : 'Saved on this device';
+const cache = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
+const save = () => { cache(); dirty = true; push(); };
+async function push() {
+    if (!ready) return;
+    if (writing) { pending = true; return; }
+    writing = true;
+    try {
+        do { pending = false; lastJson = JSON.stringify(db); await ref.set({ json: lastJson }); } while (pending);
+        setSync('Synced to your account');
+    } catch { setSync('Sync failed. Saved on this device'); }
+    writing = false;
+}
+function setSync(text) { sync = text; const el = document.querySelector('#sync'); if (el) el.textContent = text; }
+async function connect() {
+    const [store, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    const id = user && await user.id();
+    if (!store || !id) return setSync('Saved on this device');
+    ref = store.doc(`data/users/${id}/hq`);
+    ref.onSnapshot(snap => {
+        if (snap.metadata?.fromCache) return;
+        const first = !ready; ready = true;
+        if (!snap.exists) { if (dirty) push(); else setSync('Synced to your account'); return; }
+        const json = snap.data().json;
+        setSync('Synced to your account');
+        if (json === lastJson || writing) return;
+        const remote = JSON.parse(json);
+        if (first && dirty) {           // keep anything added while connecting
+            for (const k of Object.keys(blank()).filter(k => k !== 'name'))
+                remote[k] = [...remote[k], ...db[k].filter(x => !remote[k].some(y => y.id === x.id))];
+        }
+        db = remote; cache(); refresh();
+        if (first && dirty) push();
+    }, () => setSync('Sync failed. Saved on this device'));
+}
+/* Redraw without stealing the cursor from someone who is typing. */
+function refresh() {
+    const a = document.activeElement;
+    if (a?.matches('#add input, #add select, #rename input')) return renderSide();
+    const had = a?.id === 'say';
+    render();
+    if (had) document.querySelector('#say')?.focus();
+}
+
+let renaming = false, armed = false, dictation = null, listening = false;
 let view = 'today', picked = iso(new Date()), added = [];
 let focus = { mins: 90, left: 90 * 60, end: 0 };
 
@@ -195,7 +246,10 @@ function renderSide() {
         ${nav('today', '✺', 'Today')}${nav('week', '▦', 'Week')}${page('goals')}
         <h4>Business</h4>${page('clients')}${page('money')}${page('content')}${page('notes')}
         <h4>Assistant</h4><a class="nav" href="https://claude.ai/new" target="_blank" rel="noopener"><i>✳</i>Claude</a>
-        <button id="user" data-act="rename" title="Change name"><i></i>${esc(db.name)}</button>`;
+        ${renaming
+            ? `<form id="rename"><i></i><input name="name" aria-label="Your name" maxlength="40" value="${esc(db.name)}"></form>`
+            : `<button id="user" data-act="rename" title="Change name"><i></i>${esc(db.name)}</button>`}
+        <small class="muted" id="sync">${sync}</small>`;
 }
 
 function renderToday() {
@@ -210,7 +264,7 @@ function renderToday() {
     return `<div><div id="date">${fmt(now, { weekday: 'long', month: 'long', day: 'numeric' })}</div><h1>${hello}, ${esc(db.name)}</h1></div>
     <form id="capture" class="glass"><label for="say">Type your day in one sentence</label>
         <div class="row"><input id="say" autocomplete="off" placeholder="Call Mike at 6:30pm, gym at 8pm">
-        <button type="button" data-act="mic" aria-label="Speak">🎙</button><button class="go" aria-label="Add">↑</button></div></form>
+        ${!hosted || dictation ? `<button type="button" data-act="mic" aria-label="${listening ? 'Stop listening' : 'Speak'}">${listening ? '■' : '🎙'}</button>` : ''}<button class="go" aria-label="Add">↑</button></div></form>
     <div class="chips">${added.map(t => `<span class="chip glass"><b>${esc(t.title)}</b> · ${dayName(t.date).replace('Today', 'today')} ${time12(t.time)}</span>`).join('')}
         ${added.length ? '<button class="link" data-act="undo">Undo</button>' : ''}</div>
     <div class="spacer"></div>
@@ -257,7 +311,7 @@ function renderPage(id) {
             ${has('status') ? `<button class="chip glass" data-act="status" data-id="${x.id}">${x.status === 'earned' ? 'Earned' : 'Waiting'}</button><time>${money(x.amount)}</time>` : ''}
             ${x.date ? `<span class="muted" style="flex:0">${fmt(parseIso(x.date), { month: 'short', day: 'numeric' })}</span>` : ''}
             <button data-act="del" data-list="${id}" data-id="${x.id}" aria-label="Delete">×</button></div>`).join('') || empty('Nothing here yet.')}
-        <p style="margin-top:16px"><button class="link" data-act="reset">Erase everything and start blank</button></p></section>`;
+        <p style="margin-top:16px"><button class="link" data-act="reset">${armed ? 'Click again to erase all entries' : 'Erase everything and start blank'}</button></p></section>`;
 }
 
 function render() {
@@ -298,10 +352,10 @@ const actions = {
         else if (focus.left) focus.end = Date.now() + focus.left * 1000;
         else focus.left = focus.mins * 60;
     },
-    rename: () => { const n = prompt('Your name', db.name)?.trim(); if (n) db.name = n; },
+    rename: () => { renaming = true; },
     reset: () => {
-        if (!confirm('Erase all tasks, money, clients, content, goals and notes?')) return;
-        db = { name: db.name, tasks: [], goals: [], clients: [], money: [], content: [], notes: [] }; added = [];
+        if (!armed) { armed = true; return; }
+        armed = false; db = blank(db.name); added = [];
     },
 };
 
@@ -309,12 +363,18 @@ document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
     if (el.dataset.act === 'mic') return listen();
-    actions[el.dataset.act](el.dataset.id, el);
-    save(); render();
+    const act = el.dataset.act;
+    if (act !== 'reset') armed = false;
+    const changes = ['toggle', 'status', 'del', 'undo'].includes(act) || (act === 'reset' && armed);
+    actions[act](el.dataset.id, el);
+    if (changes) save();
+    render();
+    if (act === 'rename') $('#rename input').select();
 });
 
 document.addEventListener('submit', e => {
     e.preventDefault();
+    if (e.target.id === 'rename') return finishRename();
     if (e.target.id === 'capture') {
         const found = parseDay($('#say').value);
         if (!found.length) return;
@@ -328,16 +388,45 @@ document.addEventListener('submit', e => {
     $(view === 'today' ? '#say' : '#add [name=title]').focus();
 });
 
+function finishRename() {
+    if (!renaming) return;
+    const n = $('#rename input').value.trim();
+    renaming = false;
+    if (n) { db.name = n; save(); }
+    render();
+}
+document.addEventListener('focusout', e => { if (e.target.closest('#rename')) setTimeout(finishRename); });
+
 function listen() {
+    if (dictation) {
+        if (listening) return dictation.stop();
+        return dictation.start().catch(() => setSync('Microphone was not allowed'));
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return alert('Voice input is not supported in this browser.');
+    if (!SR) return ($('#say').placeholder = 'Voice is not supported here. Type instead.');
     const rec = new SR();
     rec.onresult = e => { $('#say').value = e.results[0][0].transcript; $('#capture').requestSubmit(); };
-    rec.onerror = () => alert('Could not hear you. Check the microphone permission.');
+    rec.onerror = () => { $('#say').placeholder = 'Could not hear you. Type instead.'; };
     rec.start();
 }
 
-render();
+async function connectVoice() {
+    const d = await window.claude.use('dictation');
+    if (!d) return;
+    dictation = d;
+    d.onFinal(({ text }) => { const i = $('#say'); if (i) i.value = `${i.value} ${text}`.trim(); });
+    d.onState(({ state }) => { listening = state === 'listening'; refresh(); });
+    refresh();
+}
+
+window.claude?.hot?.snapshot(() => ({ view, say: $('#say')?.value || '' }));
+function start(d = {}) {
+    if (d.view) view = d.view;
+    render();
+    if (d.say && $('#say')) $('#say').value = d.say;
+    if (hosted) { connect().catch(() => setSync('Saved on this device')); connectVoice().catch(() => {}); }
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
 </script>
 </body>
 </html>
